@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Exec=/usr/bin/python /home/holako/kokoro/kokoro_tray.py
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name=Kokoro TTS Tray Indicator
+Comment=Select default Kokoro voice from system tray
+Icon=audio-volume-high
+Categories=Utility;
+Terminal=false

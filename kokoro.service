@@ -1,0 +1,14 @@
+[Unit]
+Description=Kokoro TTS Daemon
+After=sound.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/holako/kokoro
+ExecStart=/home/holako/kokoro/venv/bin/python /home/holako/kokoro/kokoro_server.py
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
