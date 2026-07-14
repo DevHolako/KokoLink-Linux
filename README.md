@@ -1,6 +1,8 @@
-# Kokoro TTS System-Wide Linux Integration & GUI Control Panel
+# KokoLink-Linux
 
-A lightweight, high-performance, system-wide offline Text-to-Speech (TTS) integration framework for Linux (Arch Linux optimized) powered by the **Kokoro-82M** model, integrated into `speech-dispatcher`, and managed by a PyQt control panel GUI tray application.
+A lightweight, high-performance, system-wide offline Text-to-Speech (TTS) integration framework and PyQt control panel for Linux, powered under the hood by the state-of-the-art [**Kokoro TTS**](https://github.com/hexgrad/kokoro) model.
+
+This project wraps the official [**hexgrad/Kokoro-82M**](https://huggingface.co/hexgrad/Kokoro-82M) open-weight model into a local background daemon, integrates it directly into `speech-dispatcher`, and provides a PyQt system tray control panel to manage active models, search and install new weights, and dynamically blend speaker embeddings.
 
 ---
 
