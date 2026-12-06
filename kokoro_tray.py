@@ -41,6 +41,8 @@ except ImportError:
 
 CONFIG_PATH = os.path.expanduser("~/.config/speech-dispatcher/modules/kokoro-generic.conf")
 REPO_CONFIG_PATH = os.path.expanduser("~/kokoro/model_repo.txt")
+VENV_PYTHON = os.path.expanduser("~/kokoro/venv/bin/python")
+VENV_PIP = os.path.expanduser("~/kokoro/venv/bin/pip")
 
 def get_current_repo():
     if os.path.exists(REPO_CONFIG_PATH):
@@ -97,7 +99,6 @@ def get_custom_voices():
     return voices
 
 def get_voices_for_model(repo_id):
-    # For default standard model, return descriptive preset names for all EN voices
     if repo_id == "hexgrad/Kokoro-82M":
         standard = [
             # British Male
@@ -122,7 +123,6 @@ def get_voices_for_model(repo_id):
         standard.extend(get_custom_voices())
         return standard
     
-    # Otherwise, scan model directory for .pt files
     voices = []
     cache_dir = os.path.expanduser("~/.cache/huggingface/hub/")
     repo_folder = "models--" + repo_id.replace("/", "--")
@@ -144,7 +144,6 @@ def get_voices_for_model(repo_id):
                                 "desc": f"Custom voice from {repo_id}"
                             })
                 else:
-                    # Recursive fallback
                     for root, dirs, files in os.walk(snapshot_dir):
                         for file in files:
                             if file.endswith(".pt") and "voice" in root:
@@ -173,14 +172,12 @@ class ModelUpdaterThread(QThread):
         
     def run(self):
         try:
-            # Upgrade kokoro library in the venv
-            pip_cmd = ["/home/holako/kokoro/venv/bin/pip", "install", "--upgrade", "kokoro"]
+            pip_cmd = [VENV_PIP, "install", "--upgrade", "kokoro"]
             res1 = subprocess.run(pip_cmd, capture_output=True, text=True)
             if res1.returncode != 0:
                 self.finished_signal.emit(False, f"Pip upgrade failed:\n{res1.stderr}")
                 return
                 
-            # Download repository weights from Hugging Face
             python_code = f"""
 from huggingface_hub import snapshot_download
 import sys
@@ -192,13 +189,12 @@ except Exception as e:
     print(f'Error downloading model: {{e}}', file=sys.stderr)
     sys.exit(1)
 """
-            python_cmd = ["/home/holako/kokoro/venv/bin/python", "-c", python_code]
+            python_cmd = [VENV_PYTHON, "-c", python_code]
             res2 = subprocess.run(python_cmd, capture_output=True, text=True)
             if res2.returncode != 0:
                 self.finished_signal.emit(False, f"Hugging Face download failed:\n{res2.stderr}")
                 return
                 
-            # Pre-load the new model to test if it's compatible
             test_code = f"""
 from kokoro import KPipeline
 import sys
@@ -208,13 +204,12 @@ except Exception as e:
     print(f'Model validation failed: {{e}}', file=sys.stderr)
     sys.exit(1)
 """
-            python_cmd2 = ["/home/holako/kokoro/venv/bin/python", "-c", test_code]
+            python_cmd2 = [VENV_PYTHON, "-c", test_code]
             res3 = subprocess.run(python_cmd2, capture_output=True, text=True)
             if res3.returncode != 0:
                 self.finished_signal.emit(False, f"Model validation failed (it might not be a valid Kokoro-compatible PyTorch repository):\n{res3.stderr}")
                 return
                 
-            # Save the new repo configuration
             save_current_repo(self.repo_id)
             self.finished_signal.emit(True, f"Model '{self.repo_id}' successfully installed!")
         except Exception as e:
@@ -230,7 +225,6 @@ class ServiceRestarterThread(QThread):
         
     def run(self):
         try:
-            # 1. Update configurations
             save_current_repo(self.repo_id)
             
             if os.path.exists(CONFIG_PATH):
@@ -249,15 +243,13 @@ class ServiceRestarterThread(QThread):
                 with open(CONFIG_PATH, "w") as f:
                     f.writelines(new_lines)
             
-            # 2. Restart services
             subprocess.run(["systemctl", "--user", "restart", "kokoro.service"])
             subprocess.run(["systemctl", "--user", "restart", "speech-dispatcher.service", "speech-dispatcher.socket"])
             
-            # 3. Wait and poll socket to check when it becomes active
             runtime_dir = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
             SOCKET_PATH = os.path.join(runtime_dir, "kokoro.socket")
             
-            max_attempts = 30  # Wait up to 15 seconds
+            max_attempts = 60  # Wait up to 30 seconds
             connected = False
             
             for _ in range(max_attempts):
@@ -316,7 +308,7 @@ except Exception as e:
     print(f"Error: {{e}}", file=sys.stderr)
     sys.exit(1)
 """
-            python_cmd = ["/home/holako/kokoro/venv/bin/python", "-c", python_code]
+            python_cmd = [VENV_PYTHON, "-c", python_code]
             res = subprocess.run(python_cmd, capture_output=True, text=True)
             if res.returncode == 0:
                 self.finished_signal.emit(True, f"Blended voice '{self.name}' successfully created!")
@@ -357,7 +349,6 @@ class InstallModelDialog(QDialog):
         layout.setContentsMargins(15, 15, 15, 15)
         layout.setSpacing(10)
         
-        # Search controls
         search_layout = QHBoxLayout()
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search Hugging Face (e.g. 'kokoro')...")
@@ -383,7 +374,6 @@ class InstallModelDialog(QDialog):
         search_layout.addWidget(self.search_btn)
         layout.addLayout(search_layout)
         
-        # Results List
         self.results_list = QListWidget()
         self.results_list.setStyleSheet("""
             QListWidget {
@@ -406,7 +396,6 @@ class InstallModelDialog(QDialog):
         self.results_list.itemDoubleClicked.connect(self.on_item_double_clicked)
         layout.addWidget(self.results_list)
         
-        # Bottom Buttons
         btn_layout = QHBoxLayout()
         
         self.install_btn = QPushButton("Install Selected")
@@ -446,7 +435,6 @@ class InstallModelDialog(QDialog):
         
         layout.addLayout(btn_layout)
         
-        # Default query
         self.search_input.setText("kokoro")
         self.perform_search()
         
@@ -510,7 +498,6 @@ class ModelCard(QFrame):
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(2)
         
-        # Display name
         display_name = name.split("/")[-1]
         if len(display_name) > 15:
             display_name = display_name[:12] + "..."
@@ -661,7 +648,6 @@ class KokoroVoiceSelector(QWidget):
         self.setFixedSize(510, 640)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.CustomizeWindowHint | Qt.WindowType.WindowTitleHint | Qt.WindowType.WindowCloseButtonHint)
         
-        # Style sheet definition
         self.style_rules = """
             QWidget {
                 background-color: #1e1e2e;
@@ -733,7 +719,6 @@ class KokoroVoiceSelector(QWidget):
         """
         self.setStyleSheet(self.style_rules)
 
-        # Tab Widget container
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
         
@@ -770,7 +755,6 @@ class KokoroVoiceSelector(QWidget):
         subtitle.setObjectName("subtitle")
         selector_layout.addWidget(subtitle)
 
-        # Models section title
         model_sec_title = QLabel("Local Model Repositories:")
         model_sec_title.setObjectName("section-title")
         selector_layout.addWidget(model_sec_title)
@@ -809,14 +793,12 @@ class KokoroVoiceSelector(QWidget):
         model_scroll.setWidget(self.model_container)
         selector_layout.addWidget(model_scroll)
 
-        # Separator
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
         sep.setFrameShadow(QFrame.Shadow.Sunken)
         sep.setStyleSheet("background-color: #313244; margin-top: 2px; margin-bottom: 2px;")
         selector_layout.addWidget(sep)
 
-        # Voices section title + Search Filter input
         voice_sec_layout = QHBoxLayout()
         voice_sec_title = QLabel("Available Voices for Selected Model:")
         voice_sec_title.setObjectName("section-title")
@@ -873,14 +855,12 @@ class KokoroVoiceSelector(QWidget):
         self.voice_scroll.setWidget(self.voice_scroll_content)
         selector_layout.addWidget(self.voice_scroll)
 
-        # Separator
         sep2 = QFrame()
         sep2.setFrameShape(QFrame.Shape.HLine)
         sep2.setFrameShadow(QFrame.Shadow.Sunken)
         sep2.setStyleSheet("background-color: #313244; margin-top: 2px; margin-bottom: 2px;")
         selector_layout.addWidget(sep2)
 
-        # Done button
         done_btn = QPushButton("Done")
         done_btn.setObjectName("done-btn")
         done_btn.setCursor(HAND_CURSOR)
@@ -918,7 +898,6 @@ class KokoroVoiceSelector(QWidget):
         self.blend_voice_b = QComboBox()
         blender_layout.addWidget(self.blend_voice_b)
         
-        # Ratio controls
         ratio_lbl_layout = QHBoxLayout()
         ratio_lbl_layout.addWidget(QLabel("Ratio (A / B):"))
         self.ratio_val_lbl = QLabel("50% / 50%")
@@ -945,10 +924,8 @@ class KokoroVoiceSelector(QWidget):
         self.blend_btn.clicked.connect(self.blend_and_save_voice)
         blender_layout.addWidget(self.blend_btn)
 
-        # Populating blender combos
         self.refresh_blender_combos()
 
-        # Add tabs to root
         self.tabs.addTab(selector_tab, "Selector")
         self.tabs.addTab(blender_tab, "Blender")
         root_layout.addWidget(self.tabs)
@@ -1020,7 +997,6 @@ class KokoroVoiceSelector(QWidget):
         self.blend_voice_a.clear()
         self.blend_voice_b.clear()
         
-        # Populate with standard voices
         voices = [
             ("bm_george", "George (British Male)"),
             ("bm_lewis", "Lewis (British Male)"),
@@ -1041,8 +1017,8 @@ class KokoroVoiceSelector(QWidget):
             self.blend_voice_a.addItem(name, vid)
             self.blend_voice_b.addItem(name, vid)
         
-        self.blend_voice_a.setCurrentIndex(0) # George
-        self.blend_voice_b.setCurrentIndex(7) # Michael
+        self.blend_voice_a.setCurrentIndex(0)
+        self.blend_voice_b.setCurrentIndex(7)
 
     def filter_voices(self):
         query = self.voice_search_filter.text().strip().lower()
@@ -1122,7 +1098,7 @@ class KokoroVoiceSelector(QWidget):
             QMessageBox.information(self, "Success", message)
             self.blend_name_input.clear()
             self.refresh_voice_list()
-            self.tabs.setCurrentIndex(0) # Selector tab
+            self.tabs.setCurrentIndex(0)
         else:
             QMessageBox.critical(self, "Blending Failed", message)
 
@@ -1220,6 +1196,8 @@ class KokoroTrayApp:
         self.window.show_restart_loader(repo_id, voice_id)
 
     def update_menu(self):
+        if not self.tray_available:
+            return
         self.menu.clear()
         
         current_default = self.get_current_default()

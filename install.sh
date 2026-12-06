@@ -4,22 +4,22 @@ set -e
 echo "=== Kokoro TTS & Speech-Dispatcher Installer ==="
 
 # Check package manager
-for cmd in pacman yay; do
-    if command -v $cmd &> /dev/null; then
-        SYSTEM_PKG_MGR=$cmd
-    fi
+for cmd in paru yay; do
+  if command -v $cmd &>/dev/null; then
+    SYSTEM_PKG_MGR=$cmd
+  fi
 done
 
 if [ -z "$SYSTEM_PKG_MGR" ]; then
-    echo "Error: Neither pacman nor yay was found. This installer is designed for Arch Linux."
-    exit 1
+  echo "Error: Neither paru nor yay was found. This installer is designed for Arch Linux and an AUR helper."
+  exit 1
 fi
 
 echo "Installing system packages (espeak-ng, speech-dispatcher)..."
 if [ "$SYSTEM_PKG_MGR" = "yay" ]; then
-    yay -S --needed --noconfirm espeak-ng speech-dispatcher python312
+  yay -S --needed --noconfirm espeak-ng speech-dispatcher python312
 else
-    sudo pacman -S --needed --noconfirm espeak-ng speech-dispatcher python312
+  sudo paru -S --needed --noconfirm espeak-ng speech-dispatcher python312
 fi
 
 # Prepare target directory
@@ -29,8 +29,8 @@ mkdir -p "$TARGET_DIR"
 
 # Build Python 3.12 venv
 if [ ! -d "$TARGET_DIR/venv" ]; then
-    echo "Creating Python 3.12 virtual environment..."
-    python3.12 -m venv "$TARGET_DIR/venv"
+  echo "Creating Python 3.12 virtual environment..."
+  python3.12 -m venv "$TARGET_DIR/venv"
 fi
 
 echo "Installing python packages (kokoro, soundfile, torch)..."
@@ -62,20 +62,20 @@ cp kokoro-generic.conf "$HOME/.config/speech-dispatcher/modules/"
 # Integrate with speechd.conf
 SPEECHD_CONF="$HOME/.config/speech-dispatcher/speechd.conf"
 if [ ! -f "$SPEECHD_CONF" ]; then
-    echo "Creating speechd.conf..."
-    mkdir -p "$(dirname "$SPEECHD_CONF")"
-    echo 'Include "clients/*.conf"' > "$SPEECHD_CONF"
+  echo "Creating speechd.conf..."
+  mkdir -p "$(dirname "$SPEECHD_CONF")"
+  echo 'Include "clients/*.conf"' >"$SPEECHD_CONF"
 fi
 
 if ! grep -q "kokoro-generic" "$SPEECHD_CONF"; then
-    echo "Registering kokoro-generic in speechd.conf..."
-    # Set default module to kokoro-generic
-    if grep -q "DefaultModule" "$SPEECHD_CONF"; then
-        sed -i 's/^\s*DefaultModule.*/DefaultModule kokoro-generic/' "$SPEECHD_CONF"
-    else
-        echo 'DefaultModule kokoro-generic' >> "$SPEECHD_CONF"
-    fi
-    echo 'AddModule "kokoro-generic" "sd_generic" "kokoro-generic.conf"' >> "$SPEECHD_CONF"
+  echo "Registering kokoro-generic in speechd.conf..."
+  # Set default module to kokoro-generic
+  if grep -q "DefaultModule" "$SPEECHD_CONF"; then
+    sed -i 's/^\s*DefaultModule.*/DefaultModule kokoro-generic/' "$SPEECHD_CONF"
+  else
+    echo 'DefaultModule kokoro-generic' >>"$SPEECHD_CONF"
+  fi
+  echo 'AddModule "kokoro-generic" "sd_generic" "kokoro-generic.conf"' >>"$SPEECHD_CONF"
 fi
 
 # Reload systemd and start daemon
