@@ -16,7 +16,7 @@ if os.path.exists(SOCKET_PATH):
     except OSError:
         pass
 
-REPO_CONFIG = "/home/holako/kokoro/model_repo.txt"
+REPO_CONFIG = os.path.expanduser("~/kokoro/model_repo.txt")
 def get_model_repo():
     if os.path.exists(REPO_CONFIG):
         try:
